@@ -22,6 +22,14 @@ enum OP_CODE
     OP_LOG
 };
 
+enum OP_FIXITY
+{
+    POISON_FIX,
+    PREFIX,
+    INFIX
+};
+
+
 static double AddFunc(double a, double b) {return a + b;}
 static double SubFunc(double a, double b) {return a - b;}
 static double MulFunc(double a, double b) {return a * b;}
@@ -43,21 +51,23 @@ struct op_info
     const char* lisp_name;
     const char* tex_name;
     unsigned int num_of_args;
+    unsigned int priority;
+    OP_FIXITY fixity;
 };
 
 static const op_info op_table[] =
 {
-    [OP_ADD] = {OP_ADD, AddFunc, "+",   "+",      2},
-    [OP_SUB] = {OP_SUB, SubFunc, "-",   "-",      2},
-    [OP_MUL] = {OP_MUL, MulFunc, "*",   "\\cdot", 2},
-    [OP_DIV] = {OP_DIV, DivFunc, "/",   "/",      2},
-    [OP_POW] = {OP_POW, NULL,    "^",   "^",      2},
-    [OP_SIN] = {OP_SIN, NULL,    "sin", "\\sin",  1},
-    [OP_COS] = {OP_COS, NULL,    "cos", "\\cos",  1},
-    [OP_TAN] = {OP_TAN, NULL,    "tg",  "\\tan",  1},
-    [OP_COT] = {OP_COT, NULL,    "ctg", "\\cot",  1},
-    [OP_LN]  = {OP_LN,  NULL,    "ln",  "\\ln",   1},
-    [OP_LOG] = {OP_LOG, NULL,    "log", "\\log",  2}
+    [OP_ADD] = {OP_ADD, AddFunc, "+",   "+",      2, 1, INFIX},
+    [OP_SUB] = {OP_SUB, SubFunc, "-",   "-",      2, 1, INFIX},
+    [OP_MUL] = {OP_MUL, MulFunc, "*",   "\\cdot", 2, 2, INFIX},
+    [OP_DIV] = {OP_DIV, DivFunc, "/",   "\\frac", 2, 2, PREFIX},
+    [OP_POW] = {OP_POW, NULL,    "^",   "^",      2, 3, INFIX},
+    [OP_SIN] = {OP_SIN, NULL,    "sin", "\\sin",  1, 4, INFIX},
+    [OP_COS] = {OP_COS, NULL,    "cos", "\\cos",  1, 4, INFIX},
+    [OP_TAN] = {OP_TAN, NULL,    "tg",  "\\tan",  1, 4, INFIX},
+    [OP_COT] = {OP_COT, NULL,    "ctg", "\\cot",  1, 4, INFIX},
+    [OP_LN]  = {OP_LN,  NULL,    "ln",  "\\ln",   1, 4, INFIX},
+    [OP_LOG] = {OP_LOG, NULL,    "log", "\\log",  2, 4, PREFIX}
 };
 static const size_t OP_TABLE_SIZE = sizeof(op_table) / sizeof(op_table[0]);
 
@@ -87,13 +97,11 @@ static const char* BIN_TREE_ELEM_SPEC[] =
 enum BinTreeErrors
 {
     BIN_TREE_ERR_OK = 0,
-
     BIN_TREE_ERR_NULL_POINTER,
     BIN_TREE_ERR_NODE_NULL_POINTER,
     BIN_TREE_ERR_LEFT_NULL_POINTER,
     BIN_TREE_ERR_RIGHT_NULL_POINTER,
     BIN_TREE_ERR_PARENT_NULL_POINTER,
-
     BIN_TREE_ERR_LENGTH_TOO_BIG,
 
     BIN_TREE_ERR_NODE_CALLOC_ERROR,
@@ -127,7 +135,7 @@ struct bin_tree_t
     int (*bin_tree_comparator)(bin_tree_elem_t, bin_tree_elem_t);
 };
 
-const int MAX_CAPACITY = 500;
+const int MAX_CAPACITY = 800;
 const int LEN_OF_POINTER_NAME = 32;
 const int LEN_OF_DATA_STR = 16;
 const double POISON = 0xBEDA;

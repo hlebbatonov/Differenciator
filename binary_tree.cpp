@@ -10,6 +10,23 @@
 
 #define $(x) #x
 
+#define PRINT_LEFT_CASE_IF_NEED() do \
+    {if (node->parent != NULL && node->type == OPERAND && \
+        op_table[node->parent->data.operand].fixity != PREFIX && \
+        !(node->parent->data.operand == OP_POW && node->parent->right == node) && \
+        (op_table[node->data.operand].priority < op_table[node->parent->data.operand].priority || \
+        (node->parent->data.operand == OP_POW && node->parent->left == node && op_table[node->data.operand].num_of_args == 1))) \
+            fprintf(tex_file, "\\left(");}while(0)
+
+#define PRINT_RIGHT_CASE_IF_NEED() do \
+    {if (node->parent != NULL && node->type == OPERAND && \
+        op_table[node->parent->data.operand].fixity != PREFIX && \
+        !(node->parent->data.operand == OP_POW && node->parent->right == node) && \
+        (op_table[node->data.operand].priority < op_table[node->parent->data.operand].priority || \
+        (node->parent->data.operand == OP_POW && node->parent->left == node && op_table[node->data.operand].num_of_args == 1))) \
+            fprintf(tex_file, "\\right)");}while(0)
+
+
 static BinTreeErrors BinTreeVerifySubtree(bin_tree_node_t* node, unsigned int* curr_num_of_elems);
 static BinTreeErrors BinTreeLispDumpNode(bin_tree_node_t* node, FILE* lisp_file);
 static BinTreeErrors BinTreeGraphDumpSubtree(bin_tree_node_t* node, FILE* html_file);
@@ -319,27 +336,37 @@ static BinTreeErrors BinTreeTexDumpSubtree(bin_tree_node_t* node, FILE* tex_file
 
     fprintf(tex_file, "{");
     if (node == NULL) {fprintf(tex_file, "}"); return BIN_TREE_ERR_OK;}
-
+    PRINT_LEFT_CASE_IF_NEED();
     char buffer[LEN_OF_POINTER_NAME] = {};
     BinTreeDataToString(node, buffer, TEX_FILE);
     if (node->type == OPERAND && op_table[node->data.operand].num_of_args == 2)
     {
-        BinTreeTexDumpSubtree(node->left, tex_file);
-        fprintf(tex_file, "%s", buffer);
-        BinTreeTexDumpSubtree(node->right, tex_file);
+        if (op_table[node->data.operand].fixity == INFIX)
+        {
+            BinTreeTexDumpSubtree(node->left, tex_file);
+            fprintf(tex_file, "%s", buffer);
+            BinTreeTexDumpSubtree(node->right, tex_file);
+        }
+        else if (op_table[node->data.operand].fixity == PREFIX)
+        {
+            fprintf(tex_file, "%s", buffer);
+            BinTreeTexDumpSubtree(node->left, tex_file);
+            BinTreeTexDumpSubtree(node->right, tex_file);
+        }
+
     }
-    else if (op_table[node->data.operand].num_of_args == 1)
+    else if (node->type == OPERAND && op_table[node->data.operand].num_of_args == 1)
     {
         fprintf(tex_file, "%s", buffer);
         BinTreeTexDumpSubtree(node->left, tex_file);
     }
     else
         fprintf(tex_file, "%s", buffer);
-
+    PRINT_RIGHT_CASE_IF_NEED();
     fprintf(tex_file, "}");
     return BIN_TREE_ERR_OK;
 }
-
+// FIXME: cos^2(x)
 void CompilePDFTex(const char* tex_filename)
 {
     struct stat tex_file_info = {};

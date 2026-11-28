@@ -43,9 +43,9 @@ int main()
     BinTreeLispDumpTree(&tree, "test_out.txt");
     DiffTree(&tree);
     BinTreeLispDumpTree(&tree, "test_after_out.txt");
-    BinTreeGraphDumpTree(&tree, "test_gr.txt");
     BinTreeTexDumpTree(&tree, "test_tex.tex");
     fprintf(stderr, "%d\n", SimplifyTree(&tree));
+    BinTreeGraphDumpTree(&tree, "test_gr.txt");
     BinTreeTexDumpTree(&tree, "test_tex.tex");
     CompilePDFTex("test_tex.tex");
     BinTreeRemove(&tree);
