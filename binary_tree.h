@@ -140,7 +140,7 @@ const int LEN_OF_POINTER_NAME = 32;
 const int LEN_OF_DATA_STR = 16;
 const double POISON = 0xBEDA;
 const int LEN_OF_COMMAND = 128;
-
+const int NUM_OF_NODES_TO_NEW_LINE = 10;
 BinTreeErrors BinTreeInit(bin_tree_t* tree);
 BinTreeErrors BinTreeRemove(bin_tree_t* tree);
 void          BinTreeRemoveSubtree(bin_tree_node_t* node);
@@ -155,3 +155,8 @@ BinTreeErrors BinTreeAllocateNode(bin_tree_node_t** node, bin_tree_elem_t elem,
                                     DifferType type, bin_tree_node_t* parent);
 bin_tree_node_t* BinTreeCreateNode(bin_tree_elem_t elem, DifferType type, bin_tree_node_t* parent,
                                     bin_tree_node_t* left, bin_tree_node_t* right);
+BinTreeErrors  BinTreeParseNode(const char* data_start, const char* data_end,
+                                       bin_tree_elem_t* elem, DifferType* elem_type);
+void BinTreeSkipSpaces(const char** curr_pos);
+
+BinTreeErrors BinTreeGetTreeFromFileRecDown(bin_tree_t* tree, const char* math_filename);

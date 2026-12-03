@@ -9,37 +9,35 @@
 #include "binary_tree.h"
 
 #define $(x) #x
-
 #define PRINT_LEFT_CASE_IF_NEED() do \
-    {if (node->parent != NULL && node->type == OPERAND && \
-        op_table[node->parent->data.operand].fixity != PREFIX && \
-        !(node->parent->data.operand == OP_POW && node->parent->right == node) && \
-        (op_table[node->data.operand].priority < op_table[node->parent->data.operand].priority || \
-        (node->parent->data.operand == OP_POW && node->parent->left == node && op_table[node->data.operand].num_of_args == 1))) \
-            fprintf(tex_file, "\\left(");}while(0)
+    if (node->parent != NULL && \
+    node->parent->type == OPERAND && \
+    node->type == OPERAND && \
+    op_table[node->parent->data.operand].fixity != PREFIX && \
+    op_table[node->data.operand].priority < op_table[node->parent->data.operand].priority) \
+    fprintf(tex_file, "\\left("); \
+    while(0)
 
 #define PRINT_RIGHT_CASE_IF_NEED() do \
-    {if (node->parent != NULL && node->type == OPERAND && \
-        op_table[node->parent->data.operand].fixity != PREFIX && \
-        !(node->parent->data.operand == OP_POW && node->parent->right == node) && \
-        (op_table[node->data.operand].priority < op_table[node->parent->data.operand].priority || \
-        (node->parent->data.operand == OP_POW && node->parent->left == node && op_table[node->data.operand].num_of_args == 1))) \
-            fprintf(tex_file, "\\right)");}while(0)
+    if (node->parent != NULL && \
+    node->parent->type == OPERAND && \
+    node->type == OPERAND && \
+    op_table[node->parent->data.operand].fixity != PREFIX && \
+    op_table[node->data.operand].priority < op_table[node->parent->data.operand].priority) \
+    fprintf(tex_file, "\\right)"); \
+    while(0)
 
+static BinTreeErrors  BinTreeVerifySubtree(bin_tree_node_t* node, unsigned int* curr_num_of_elems);
+static BinTreeErrors  BinTreeLispDumpNode(bin_tree_node_t* node, FILE* lisp_file);
+static BinTreeErrors  BinTreeGraphDumpSubtree(bin_tree_node_t* node, FILE* html_file);
+static BinTreeErrors  BinTreeTexDumpSubtree(bin_tree_node_t* node, FILE* tex_file, int depth);
+static void           BinTreePointerToString(bin_tree_node_t* pointer, char* buffer);
+static BinTreeErrors  BinTreeLispGetNodeFromBuffer(bin_tree_node_t** node, const char** curr_pos,
+                                                     size_t* curr_num_of_nodes);
+BinTreeErrors         BinTreeAllocateNode(bin_tree_node_t** node, bin_tree_elem_t elem, bin_tree_node_t* parent);
+static void           BinTreeDataToString(bin_tree_node_t* node, char* buffer, DUMP_FILE_TYPE file_type);
+static const op_info* BinTreeGetOp(const char* data_start, size_t data_len);
 
-static BinTreeErrors BinTreeVerifySubtree(bin_tree_node_t* node, unsigned int* curr_num_of_elems);
-static BinTreeErrors BinTreeLispDumpNode(bin_tree_node_t* node, FILE* lisp_file);
-static BinTreeErrors BinTreeGraphDumpSubtree(bin_tree_node_t* node, FILE* html_file);
-static BinTreeErrors BinTreeTexDumpSubtree(bin_tree_node_t* node, FILE* tex_file);
-static void          BinTreePointerToString(bin_tree_node_t* pointer, char* buffer);
-static BinTreeErrors BinTreeLispGetNodeFromBuffer(bin_tree_node_t** node, const char** curr_pos,
-                                                    size_t* curr_num_of_nodes);
-BinTreeErrors        BinTreeAllocateNode(bin_tree_node_t** node, bin_tree_elem_t elem, bin_tree_node_t* parent);
-static void          BinTreeSkipSpaces(const char** curr_pos);
-static void BinTreeDataToString(bin_tree_node_t* node, char* buffer, DUMP_FILE_TYPE file_type);
-static const         op_info* BinTreeGetOp(const char* data_start, size_t data_len);
-static BinTreeErrors BinTreeParseNode(const char* data_start, const char* data_end,
-                                       bin_tree_elem_t* elem, DifferType* elem_type);
 
 BinTreeErrors BinTreeInit(bin_tree_t* tree)
 {
@@ -305,7 +303,7 @@ BinTreeErrors BinTreeTexDumpTree(bin_tree_t* tree, const char* tex_filename)
     //Head
     if (tex_file_first_run == true)
     {
-        fprintf(tex_file, "\\documentclass[a4paper,12pt]{article}\n"
+        fprintf(tex_file, "\\documentclass[a4paper,8pt]{article}\n"
                         "\\usepackage[utf8]{inputenc}\n"
                         "\\usepackage[T2A]{fontenc}\n"
                         "\\usepackage{breqn}\n"
@@ -320,9 +318,9 @@ BinTreeErrors BinTreeTexDumpTree(bin_tree_t* tree, const char* tex_filename)
         fseek(tex_file, -(long)strlen(tex_file_end), SEEK_END);
     }
 
-    fprintf(tex_file, "\\begin{dmath}\n");
-    BinTreeTexDumpSubtree(tree->root, tex_file);
-    fprintf(tex_file, "\n\\end{dmath}\n");
+    fprintf(tex_file, "\\begin{dmath*}\n");
+    BinTreeTexDumpSubtree(tree->root, tex_file, 0);
+    fprintf(tex_file, "\n\\end{dmath*}\n");
 
     fprintf(tex_file, "%s", tex_file_end);
 
@@ -330,43 +328,47 @@ BinTreeErrors BinTreeTexDumpTree(bin_tree_t* tree, const char* tex_filename)
     return BIN_TREE_ERR_OK;
 }
 
-static BinTreeErrors BinTreeTexDumpSubtree(bin_tree_node_t* node, FILE* tex_file)
+static BinTreeErrors BinTreeTexDumpSubtree(bin_tree_node_t* node, FILE* tex_file, int depth)
 {
     VERIFY_NULL_POINTER(tex_file);
 
-    fprintf(tex_file, "{");
-    if (node == NULL) {fprintf(tex_file, "}"); return BIN_TREE_ERR_OK;}
+    if (node == NULL) return BIN_TREE_ERR_OK;
     PRINT_LEFT_CASE_IF_NEED();
-    char buffer[LEN_OF_POINTER_NAME] = {};
+    char buffer[LEN_OF_DATA_STR] = {};
     BinTreeDataToString(node, buffer, TEX_FILE);
     if (node->type == OPERAND && op_table[node->data.operand].num_of_args == 2)
     {
         if (op_table[node->data.operand].fixity == INFIX)
         {
-            BinTreeTexDumpSubtree(node->left, tex_file);
-            fprintf(tex_file, "%s", buffer);
-            BinTreeTexDumpSubtree(node->right, tex_file);
+            BinTreeTexDumpSubtree(node->left, tex_file, depth + 1);
+            fprintf(tex_file, " %s ", buffer);
+            BinTreeTexDumpSubtree(node->right, tex_file, depth + 1);
         }
         else if (op_table[node->data.operand].fixity == PREFIX)
         {
             fprintf(tex_file, "%s", buffer);
-            BinTreeTexDumpSubtree(node->left, tex_file);
-            BinTreeTexDumpSubtree(node->right, tex_file);
+            if (node->data.operand == OP_LOG) fprintf(tex_file, "_{"); else fprintf(tex_file, "{");
+            BinTreeTexDumpSubtree(node->left, tex_file, depth + 1);
+            if (node->data.operand == OP_LOG) fprintf(tex_file, "}{"); else fprintf(tex_file, "}{");
+            BinTreeTexDumpSubtree(node->right, tex_file, depth + 1);
+            fprintf(tex_file, "}");
         }
 
     }
     else if (node->type == OPERAND && op_table[node->data.operand].num_of_args == 1)
     {
-        fprintf(tex_file, "%s", buffer);
-        BinTreeTexDumpSubtree(node->left, tex_file);
+        fprintf(tex_file, "%s ", buffer);
+        BinTreeTexDumpSubtree(node->left, tex_file, depth + 1);
     }
     else
         fprintf(tex_file, "%s", buffer);
     PRINT_RIGHT_CASE_IF_NEED();
-    fprintf(tex_file, "}");
+    /*if (depth == 1 && BinTreeCountNodes(node) > NUM_OF_NODES_TO_NEW_LINE &&
+    node->type == OPERAND && (node->data.operand == OP_ADD || node->data.operand == OP_SUB))
+        fprintf(tex_file, "\\\\ \n");*/
     return BIN_TREE_ERR_OK;
 }
-// FIXME: cos^2(x)
+
 void CompilePDFTex(const char* tex_filename)
 {
     struct stat tex_file_info = {};
@@ -518,7 +520,7 @@ static BinTreeErrors BinTreeLispGetNodeFromBuffer(
     return BIN_TREE_ERR_OK;
 }
 
-static void BinTreeSkipSpaces(const char** curr_pos)
+void BinTreeSkipSpaces(const char** curr_pos)
 {
     while (**curr_pos != '\0' && isspace((unsigned char)**curr_pos)) {(*curr_pos)++;}
 }
@@ -537,7 +539,7 @@ static const op_info* BinTreeGetOp(const char* data_start, size_t data_len)
     return NULL;
 }
 
-static BinTreeErrors BinTreeParseNode(const char* data_start, const char* data_end,
+BinTreeErrors BinTreeParseNode(const char* data_start, const char* data_end,
                                        bin_tree_elem_t* elem, DifferType* elem_type)
 {
     if (data_start == NULL) return BIN_TREE_ERR_NULL_POINTER;

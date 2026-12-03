@@ -9,6 +9,13 @@ bin_tree_node_t* CopyNode(bin_tree_node_t* node);
 BinTreeErrors    SimplifyTree(bin_tree_t* tree);
 bin_tree_node_t* SimplifyNodeNeutralElems(bin_tree_node_t* node, int* counter);
 bin_tree_node_t* SimplifyNodeConstants(bin_tree_node_t* node, int* counter);
+bin_tree_node_t* SimplifyAdd(bin_tree_node_t* node, int* counter);
+bin_tree_node_t* SimplifySub(bin_tree_node_t* node, int* counter);
+bin_tree_node_t* SimplifyMul(bin_tree_node_t* node, int* counter);
+bin_tree_node_t* SimplifyDiv(bin_tree_node_t* node, int* counter);
+bin_tree_node_t* ReplaceWithLeft(bin_tree_node_t* node, int* counter);
+bin_tree_node_t* ReplaceWithRight(bin_tree_node_t* node, int* counter);
+bool             IsNodeNumEqual(bin_tree_node_t* node, double val);
 bool             IsEqual(double a, double b);
 
 #define NUM_(val)       BinTreeCreateNode(bin_tree_elem_t{.num = (double)(val)}, NUM, NULL, NULL, NULL)
@@ -38,13 +45,14 @@ int main()
 
     BinTreeInit(&tree);
 
-    fprintf(stderr, "%d\n", BinTreeGetTreeFromFile(&tree, "test.txt"));
+    fprintf(stderr, "%d\n", BinTreeGetTreeFromFileRecDown(&tree, "test.txt"));
     BinTreeTexDumpTree(&tree, "test_tex.tex");
     BinTreeLispDumpTree(&tree, "test_out.txt");
     DiffTree(&tree);
     BinTreeLispDumpTree(&tree, "test_after_out.txt");
     BinTreeTexDumpTree(&tree, "test_tex.tex");
     fprintf(stderr, "%d\n", SimplifyTree(&tree));
+    BinTreeLispDumpTree(&tree, "test_after_out_simply.txt");
     BinTreeGraphDumpTree(&tree, "test_gr.txt");
     BinTreeTexDumpTree(&tree, "test_tex.tex");
     CompilePDFTex("test_tex.tex");
@@ -123,7 +131,9 @@ BinTreeErrors SimplifyTree(bin_tree_t* tree)
     {
         counter = 0;
         tree->root = SimplifyNodeConstants(tree->root, &counter);
+        tree->num_of_nodes = BinTreeCountNodes(tree->root);
         tree->root = SimplifyNodeNeutralElems(tree->root, &counter);
+        tree->num_of_nodes = BinTreeCountNodes(tree->root);
     } while(counter > 0);
     return BIN_TREE_ERR_OK;
 }
@@ -135,97 +145,82 @@ bin_tree_node_t* SimplifyNodeNeutralElems(bin_tree_node_t* node, int* counter)
     node->left  = SimplifyNodeNeutralElems(node->left,  counter);
     node->right = SimplifyNodeNeutralElems(node->right, counter);
 
-    if (node->type == OPERAND)
+    if (node->type == OPERAND && node->left != NULL && node->right != NULL)
     {
         switch (node->data.operand)
         {
-            case OP_ADD:
-            {
-                if (node->left->type == NUM && IsEqual(node->left->data.num, 0))
-                {
-                    bin_tree_node_t* right = node->right;
-                    right->parent = node->parent;
-                    node->right = NULL;
-                    BinTreeRemoveSubtree(node);
-                    (*counter)++;
-                    return right;
-                }
-                else if (node->right->type == NUM && IsEqual(node->right->data.num, 0))
-                {
-                    bin_tree_node_t* left = node->left;
-                    left->parent = node->parent;
-                    node->left = NULL;
-                    BinTreeRemoveSubtree(node);
-                    (*counter)++;
-                    return left;
-                }
-                return node;
-            }
-            case OP_SUB:
-            {
-                if (node->right->type == NUM && IsEqual(node->right->data.num, 0))
-                {
-                    bin_tree_node_t* left = node->left;
-                    left->parent = node->parent;
-                    node->left = NULL;
-                    BinTreeRemoveSubtree(node);
-                    (*counter)++;
-                    return left;
-                }
-                return node;
-            }
-            case OP_MUL:
-            {
-                if (node->left->type == NUM && IsEqual(node->left->data.num, 1))
-                {
-                    bin_tree_node_t* right = node->right;
-                    right->parent = node->parent;
-                    node->right = NULL;
-                    BinTreeRemoveSubtree(node);
-                    (*counter)++;
-                    return right;
-                }
-                else if (node->right->type == NUM && IsEqual(node->right->data.num, 1))
-                {
-                    bin_tree_node_t* left = node->left;
-                    left->parent = node->parent;
-                    node->left = NULL;
-                    BinTreeRemoveSubtree(node);
-                    (*counter)++;
-                    return left;
-                }
-                else if (node->right->type == NUM && IsEqual(node->right->data.num, 0) ||
-                         node->left->type == NUM && IsEqual(node->left->data.num, 0))
-                {
-                    BinTreeRemoveSubtree(node->left);
-                    BinTreeRemoveSubtree(node->right);
-                    node->left  = NULL;
-                    node->right = NULL;
-                    node->type  = NUM;
-                    node->data.num = 0;
-                    (*counter)++;
-                    return node;
-                }
-                return node;
-            }
-            case OP_DIV:
-            {
-                if (node->right->type == NUM && IsEqual(node->right->data.num, 1))
-                {
-                    bin_tree_node_t* left = node->left;
-                    left->parent = node->parent;
-                    node->left = NULL;
-                    BinTreeRemoveSubtree(node);
-                    (*counter)++;
-                    return left;
-                }
-                return node;
-            }
-
+            case OP_ADD: return SimplifyAdd(node, counter);
+            case OP_SUB: return SimplifySub(node, counter);
+            case OP_MUL: return SimplifyMul(node, counter);
+            case OP_DIV: return SimplifyDiv(node, counter);
             default: return node;
         }
     }
     return node;
+}
+
+bin_tree_node_t* SimplifyAdd(bin_tree_node_t* node, int* counter)
+{
+    if (IsNodeNumEqual(node->left, 0)) return ReplaceWithRight(node, counter);
+    if (IsNodeNumEqual(node->right, 0)) return ReplaceWithLeft(node, counter);
+    return node;
+}
+
+bin_tree_node_t* SimplifySub(bin_tree_node_t* node, int* counter)
+{
+    if (IsNodeNumEqual(node->right, 0)) return ReplaceWithLeft(node, counter);
+    return node;
+}
+
+bin_tree_node_t* SimplifyMul(bin_tree_node_t* node, int* counter)
+{
+    if (IsNodeNumEqual(node->left, 1)) return ReplaceWithRight(node, counter);
+    if (IsNodeNumEqual(node->right, 1)) return ReplaceWithLeft(node, counter);
+    if (IsNodeNumEqual(node->right, 0) || IsNodeNumEqual(node->left, 0))
+    {
+        BinTreeRemoveSubtree(node->left);
+        BinTreeRemoveSubtree(node->right);
+        node->left  = NULL;
+        node->right = NULL;
+        node->type  = NUM;
+        node->data.num = 0;
+        (*counter)++;
+        return node;
+    }
+    return node;
+}
+
+bin_tree_node_t* SimplifyDiv(bin_tree_node_t* node, int* counter)
+{
+    if (IsNodeNumEqual(node->right, 1)) return ReplaceWithLeft(node, counter);
+    return node;
+}
+
+bool IsNodeNumEqual(bin_tree_node_t* node, double val)
+{
+    return node != NULL && node->type == NUM && IsEqual(node->data.num, val);
+}
+
+bin_tree_node_t* ReplaceWithLeft(bin_tree_node_t* node, int* counter)
+{
+    if (node->left == NULL) return node;
+    bin_tree_node_t* left = node->left;
+    left->parent = node->parent;
+    node->left = NULL;
+    BinTreeRemoveSubtree(node);
+    (*counter)++;
+    return left;
+}
+
+bin_tree_node_t* ReplaceWithRight(bin_tree_node_t* node, int* counter)
+{
+    if (node->left == NULL) return node;
+    bin_tree_node_t* right = node->right;
+    right->parent = node->parent;
+    node->right = NULL;
+    BinTreeRemoveSubtree(node);
+    (*counter)++;
+    return right;
 }
 
 bin_tree_node_t* SimplifyNodeConstants(bin_tree_node_t* node, int* counter)
@@ -238,7 +233,7 @@ bin_tree_node_t* SimplifyNodeConstants(bin_tree_node_t* node, int* counter)
     if (node->type == OPERAND && (node->data.operand == OP_ADD || node->data.operand == OP_SUB ||
         node->data.operand == OP_MUL || node->data.operand == OP_DIV))
     {
-        if (node->left->type == NUM && node->right->type == NUM)
+        if (node->left != NULL && node->right != NULL && node->left->type == NUM && node->right->type == NUM)
         {
             node->data.num = op_table[node->data.operand].calc_func(node->left->data.num,
                                                                     node->right->data.num);
@@ -253,7 +248,6 @@ bin_tree_node_t* SimplifyNodeConstants(bin_tree_node_t* node, int* counter)
     }
     return node;
 }
-
 
 bool IsEqual(double a, double b)
 {
