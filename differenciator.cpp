@@ -96,7 +96,7 @@ bin_tree_node_t* DiffNode(bin_tree_node_t* node)
                         return MUL_(MUL_(NUM_(n), POW_(cL, NUM_(n - 1))), dL);
                     }
                     else if (node->left->type == NUM)
-                        return MUL_(MUL_(POW_(node->left, node->right), LN_(cL)), dR);
+                        return MUL_(MUL_(POW_(cL, cR), LN_(cL)), dR);
                     else if (node->left->type == VAR)
                         return MUL_(POW_(cL, cR), ADD_(MUL_(dR, LN_(cL)), DIV_(MUL_(cR, dL), cL)));
                     return NULL;
